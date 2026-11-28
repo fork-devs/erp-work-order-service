@@ -53,6 +53,15 @@ public class WorkOrderJpaEntity {
     @Column(name = "closed_at")
     private Instant closedAt;
 
+    @Column(name = "appointment_id")
+    private UUID appointmentId;
+
+    @Column(name = "mileage_in")
+    private Integer mileageIn;
+
+    @Column(name = "entry_inspection_images")
+    private String entryInspectionImages;
+
     @OneToMany(mappedBy = "order", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private List<WorkOrderItemJpaEntity> items = new ArrayList<>();
 
@@ -153,5 +162,29 @@ public class WorkOrderJpaEntity {
 
     public void setItems(List<WorkOrderItemJpaEntity> items) {
         this.items = items;
+    }
+
+    public UUID getAppointmentId() {
+        return appointmentId;
+    }
+
+    public void setAppointmentId(UUID appointmentId) {
+        this.appointmentId = appointmentId;
+    }
+
+    public Integer getMileageIn() {
+        return mileageIn;
+    }
+
+    public void setMileageIn(Integer mileageIn) {
+        this.mileageIn = mileageIn;
+    }
+
+    public String getEntryInspectionImages() {
+        return entryInspectionImages;
+    }
+
+    public void setEntryInspectionImages(String entryInspectionImages) {
+        this.entryInspectionImages = entryInspectionImages;
     }
 }

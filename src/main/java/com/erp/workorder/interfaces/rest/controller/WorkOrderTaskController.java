@@ -331,7 +331,7 @@ public class WorkOrderTaskController {
         return ResponseEntity.noContent().build();
     }
 
-    private static TaskResponse toResponse(WorkOrderTask task) {
+    public static TaskResponse toResponse(WorkOrderTask task) {
         List<TaskProductResponse> productResponses = task.products().stream()
                 .map(WorkOrderTaskController::toProductResponse)
                 .toList();
