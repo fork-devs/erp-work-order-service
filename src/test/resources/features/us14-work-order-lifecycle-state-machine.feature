@@ -41,3 +41,28 @@ Feature: Work Order Lifecycle and State Machine
     When the client sends a "POST" request to "/api/v1/work-orders/wo-completed-01/approve"
     Then the response status code should be 409
     And the JSON response should contain an error message indicating invalid state transition
+
+  @US14 @happy-path @b2c-readonly
+  # User Story: US14 - Allow customer to list and inspect their work orders in read-only mode
+  Scenario: Authenticated customer lists their work orders and reads enriched work order detail
+    Given an authenticated user with role "CUSTOMER" and userId "customer-uuid-01" in tenant "tenant-lima-01"
+    When the client sends a "GET" request to "/api/v1/work-orders/me"
+    Then the response status code should be 200
+    When the client sends a "GET" request to "/api/v1/work-orders/wo-uuid-01"
+    Then the response status code should be 200
+    And the JSON response should include "tasks", "items", "history", and "totalAmount"
+
+  @US14 @negative @b2c-readonly
+  # User Story: US14 - Prevent customer from opening or mutating work orders
+  Scenario: Customer attempting to open a work order receives HTTP 403 Forbidden
+    Given an authenticated user with role "CUSTOMER" and userId "customer-uuid-01" in tenant "tenant-lima-01"
+    When the client sends a "POST" request to "/api/v1/work-orders" with JSON payload:
+      """
+      {
+        "branchId": "branch-uuid-01",
+        "customerId": "customer-uuid-01",
+        "vehicleId": "vehicle-uuid-01",
+        "diagnosis": "Unauthorized customer creation"
+      }
+      """
+    Then the response status code should be 403
