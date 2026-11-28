@@ -106,6 +106,9 @@ public class WorkOrderTaskController {
                 request.description(),
                 request.evidenceImages()
         );
+        if (request.assignedMechanicId() != null) {
+            task = executeTaskUseCase.assignTechnician(tenantId, task.id().value(), request.assignedMechanicId());
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(task));
     }
 

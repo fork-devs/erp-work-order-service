@@ -11,9 +11,11 @@ import com.erp.workorder.domain.model.WorkOrder;
 import com.erp.workorder.domain.model.WorkOrderStatus;
 import com.erp.workorder.domain.model.WorkOrderTask;
 import com.erp.workorder.domain.port.InventoryPort;
+import com.erp.workorder.domain.port.InventoryPricePort;
 import com.erp.workorder.domain.port.UnitOfWork;
 import com.erp.workorder.domain.port.WorkOrderRepositoryPort;
 import com.erp.workorder.domain.port.WorkOrderTaskRepositoryPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -30,6 +32,7 @@ public class TaskProductAllocationUseCase {
     private final WorkOrderTaskRepositoryPort taskRepository;
     private final InventoryPort inventoryPort;
     private final UnitOfWork unitOfWork;
+    private InventoryPricePort inventoryPricePort;
 
     public TaskProductAllocationUseCase(WorkOrderRepositoryPort workOrderRepository,
                                        WorkOrderTaskRepositoryPort taskRepository,
@@ -39,6 +42,11 @@ public class TaskProductAllocationUseCase {
         this.taskRepository = taskRepository;
         this.inventoryPort = inventoryPort;
         this.unitOfWork = unitOfWork;
+    }
+
+    @Autowired(required = false)
+    public void setInventoryPricePort(InventoryPricePort inventoryPricePort) {
+        this.inventoryPricePort = inventoryPricePort;
     }
 
     public TaskProduct addProduct(UUID tenantId, UUID taskId, UUID productId, int quantity, BigDecimal unitPrice) {
@@ -64,7 +72,11 @@ public class TaskProductAllocationUseCase {
                     idempotencyKey
             ));
 
-            TaskProduct product = TaskProduct.create(tId, task.id(), productId, quantity, unitPrice);
+            BigDecimal resolvedPrice = unitPrice;
+            if (resolvedPrice == null && inventoryPricePort != null) {
+                resolvedPrice = inventoryPricePort.fetchSalePrice(productId).orElse(BigDecimal.ZERO);
+            }
+            TaskProduct product = TaskProduct.create(tId, task.id(), productId, quantity, resolvedPrice);
             task.addProduct(product);
             taskRepository.save(task);
             return product;
