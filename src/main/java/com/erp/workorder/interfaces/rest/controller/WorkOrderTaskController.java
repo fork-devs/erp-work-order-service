@@ -106,6 +106,9 @@ public class WorkOrderTaskController {
                 request.description(),
                 request.evidenceImages()
         );
+        if (request.assignedMechanicId() != null) {
+            task = executeTaskUseCase.assignTechnician(tenantId, task.id().value(), request.assignedMechanicId());
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(task));
     }
 
@@ -331,7 +334,7 @@ public class WorkOrderTaskController {
         return ResponseEntity.noContent().build();
     }
 
-    private static TaskResponse toResponse(WorkOrderTask task) {
+    public static TaskResponse toResponse(WorkOrderTask task) {
         List<TaskProductResponse> productResponses = task.products().stream()
                 .map(WorkOrderTaskController::toProductResponse)
                 .toList();

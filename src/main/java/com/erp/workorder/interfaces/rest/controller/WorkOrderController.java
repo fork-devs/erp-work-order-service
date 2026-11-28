@@ -21,10 +21,12 @@ import com.erp.workorder.application.service.OpenWorkOrderUseCase;
 import com.erp.workorder.application.service.QuoteWorkOrderUseCase;
 import com.erp.workorder.application.service.RejectQuoteUseCase;
 import com.erp.workorder.application.service.TransitionWorkOrderUseCase;
+import com.erp.workorder.application.service.WorkOrderEnricherFacade;
 import com.erp.workorder.domain.model.WorkOrder;
 import com.erp.workorder.domain.model.WorkOrderStatus;
 import com.erp.workorder.domain.port.UnitOfWork;
 import com.erp.workorder.domain.port.WorkOrderRepositoryPort;
+import com.erp.workorder.infrastructure.persistence.repository.SpringDataWorkOrderRepository;
 import com.erp.workorder.interfaces.rest.dto.request.AddItemsRequest;
 import com.erp.workorder.interfaces.rest.dto.request.OpenWorkOrderRequest;
 import com.erp.workorder.interfaces.rest.dto.request.TransitionRequest;
@@ -37,9 +39,13 @@ import com.erp.workorder.interfaces.rest.support.RequestPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -88,6 +94,12 @@ public class WorkOrderController {
     private final WorkOrderRepositoryPort repository;
     private final UnitOfWork unitOfWork;
 
+    @Autowired(required = false)
+    private SpringDataWorkOrderRepository jpaRepository;
+
+    @Autowired(required = false)
+    private WorkOrderEnricherFacade enricherFacade;
+
     public WorkOrderController(OpenWorkOrderUseCase openOrder,
                                AddItemsToWorkOrderUseCase addItems,
                                TransitionWorkOrderUseCase transitionOrder,
@@ -119,19 +131,33 @@ public class WorkOrderController {
                 request.branchId(),
                 request.mechanicId(),
                 request.diagnosis()));
+        if (jpaRepository != null && (request.appointmentId() != null || request.mileageIn() != null || request.entryInspectionImages() != null)) {
+            unitOfWork.runInTransaction(() -> jpaRepository.findById(result.orderId()).ifPresent(entity -> {
+                entity.setAppointmentId(request.appointmentId());
+                entity.setMileageIn(request.mileageIn());
+                if (request.entryInspectionImages() != null) {
+                    entity.setEntryInspectionImages(String.join(",", request.entryInspectionImages()));
+                }
+                jpaRepository.save(entity);
+            }));
+        }
         return ResponseEntity.status(HttpStatus.CREATED).body(new WorkOrderOpenedResponse(
                 result.orderId(), result.number(), result.status().name(), result.tenantId()));
     }
 
     @GetMapping
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "List the workshop's orders, optionally by status")
+    @Operation(summary = "List the workshop's orders, optionally by status, branchId, or vehicleId")
     public ResponseEntity<List<WorkOrderSummaryResponse>> list(
-            @RequestParam(required = false) String status) {
-        WorkOrderStatus filter = status == null ? null : WorkOrderStatus.valueOf(status);
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID branchId,
+            @RequestParam(required = false) UUID vehicleId) {
+        WorkOrderStatus filter = WorkOrderStatus.fromString(status);
         UUID tenant = RequestPrincipal.tenant();
         List<WorkOrderSummaryResponse> orders = unitOfWork.callInTransaction(() ->
                 repository.listByTenant(tenant, filter).stream()
+                        .filter(o -> branchId == null || branchId.equals(o.branch().id()))
+                        .filter(o -> vehicleId == null || vehicleId.equals(o.vehicle().id()))
                         .map(WorkOrderController::toSummary)
                         .toList());
         return ResponseEntity.ok(orders);
@@ -140,26 +166,32 @@ public class WorkOrderController {
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "List authenticated customer's own work orders (read-only)")
-    public ResponseEntity<List<WorkOrderSummaryResponse>> listMyWorkOrders() {
+    public ResponseEntity<List<WorkOrderDetailResponse>> listMyWorkOrders() {
         UUID tenant = RequestPrincipal.tenant();
         UUID userId = RequestPrincipal.userId();
-        List<WorkOrderSummaryResponse> orders = unitOfWork.callInTransaction(() ->
+        List<WorkOrderDetailResponse> orders = unitOfWork.callInTransaction(() ->
                 repository.listByTenant(tenant, null).stream()
                         .filter(o -> userId != null && userId.equals(o.customer().id()))
-                        .map(WorkOrderController::toSummary)
+                        .map(this::toEnrichedDetail)
                         .toList());
         return ResponseEntity.ok(orders);
     }
 
     @GetMapping("/{orderId}")
-    @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "One order's detail: items and history included")
+    @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO', 'CUSTOMER', 'CLIENTE')")
+    @Operation(summary = "One order's detail: items, tasks, and history included")
     public ResponseEntity<WorkOrderDetailResponse> detail(@PathVariable UUID orderId) {
         UUID tenant = RequestPrincipal.tenant();
         Optional<WorkOrder> order = unitOfWork.callInTransaction(() ->
                 repository.findById(tenant, orderId));
-        return order.map(value -> ResponseEntity.ok(toDetail(value)))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        if (order.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        WorkOrder wo = order.get();
+        if (isCustomerOnly() && !wo.customer().id().equals(RequestPrincipal.userId())) {
+            throw new AccessDeniedException("Customers can only view their own work orders");
+        }
+        return ResponseEntity.ok(toEnrichedDetail(wo));
     }
 
     @PutMapping("/{orderId}")
@@ -177,9 +209,34 @@ public class WorkOrderController {
                 order.updateDetails(resolvedDiagnosis);
                 repository.updateStatus(order);
             }
+            if (jpaRepository != null && (request.mileageIn() != null || request.entryInspectionImages() != null)) {
+                jpaRepository.findById(orderId).ifPresent(entity -> {
+                    if (request.mileageIn() != null) {
+                        entity.setMileageIn(request.mileageIn());
+                    }
+                    if (request.entryInspectionImages() != null) {
+                        entity.setEntryInspectionImages(String.join(",", request.entryInspectionImages()));
+                    }
+                    jpaRepository.save(entity);
+                });
+            }
             return order;
         });
-        return ResponseEntity.ok(toDetail(updated));
+        return ResponseEntity.ok(toEnrichedDetail(updated));
+    }
+
+    private WorkOrderDetailResponse toEnrichedDetail(WorkOrder order) {
+        return enricherFacade != null ? enricherFacade.enrich(order) : toDetail(order);
+    }
+
+    private boolean isCustomerOnly() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return false;
+        }
+        boolean hasStaff = auth.getAuthorities().stream()
+                .anyMatch(a -> !a.getAuthority().equals("ROLE_CUSTOMER") && !a.getAuthority().equals("ROLE_CLIENTE") && !a.getAuthority().equals("ROLE_USER"));
+        return !hasStaff;
     }
 
     @DeleteMapping("/{orderId}")

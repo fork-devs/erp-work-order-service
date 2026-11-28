@@ -10,7 +10,7 @@ import com.erp.workorder.domain.model.WorkOrderStatus;
 import com.erp.workorder.domain.port.UnitOfWork;
 import com.erp.workorder.domain.port.WorkOrderRepositoryPort;
 import com.erp.workorder.infrastructure.persistence.rls.TenantContextHolder;
-import com.erp.workorder.interfaces.rest.dto.response.WorkOrderSummaryResponse;
+import com.erp.workorder.interfaces.rest.dto.response.WorkOrderDetailResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
@@ -67,7 +67,7 @@ class WorkOrderMeControllerTest {
                 null, null, null, null, null, null, null, repo, uow
         );
 
-        ResponseEntity<List<WorkOrderSummaryResponse>> res = controller.listMyWorkOrders();
+        ResponseEntity<List<WorkOrderDetailResponse>> res = controller.listMyWorkOrders();
         assertEquals(200, res.getStatusCode().value());
         assertEquals(1, res.getBody().size());
         assertEquals(ownOrder.id(), res.getBody().get(0).orderId());

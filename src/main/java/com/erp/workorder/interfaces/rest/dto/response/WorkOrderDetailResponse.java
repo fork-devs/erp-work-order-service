@@ -21,8 +21,30 @@ public record WorkOrderDetailResponse(
         Instant openedAt,
         Instant closedAt,
         List<ItemResponse> items,
-        List<HistoryEntryResponse> history
+        List<HistoryEntryResponse> history,
+        UUID appointmentId,
+        Integer mileageIn,
+        List<String> entryInspectionImages,
+        BigDecimal totalAmount,
+        List<TaskResponse> tasks
 ) {
+    public WorkOrderDetailResponse(
+            UUID orderId,
+            String number,
+            String status,
+            String diagnosis,
+            UUID customerId,
+            UUID vehicleId,
+            UUID branchId,
+            UUID mechanicId,
+            Instant openedAt,
+            Instant closedAt,
+            List<ItemResponse> items,
+            List<HistoryEntryResponse> history
+    ) {
+        this(orderId, number, status, diagnosis, customerId, vehicleId, branchId, mechanicId,
+                openedAt, closedAt, items, history, null, null, List.of(), BigDecimal.ZERO, List.of());
+    }
 
     /** One part of the order as the workshop quotes it. */
     public record ItemResponse(
