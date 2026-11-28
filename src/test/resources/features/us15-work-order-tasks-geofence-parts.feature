@@ -39,3 +39,18 @@ Feature: Work Order Tasks, Mechanic Assignment, Geofenced Timing, and Parts Link
     When the mechanic sends a "POST" request to "/api/v1/work-order-tasks/task-uuid-02/start"
     Then the response status code should be 409
     And the JSON response should contain an error message indicating mechanic already has an active timer
+
+  @US15 @happy-path @task-assignment
+  # User Story: US15 - Create task with optional assignedMechanicId and automatic catalog pricing
+  Scenario: Service advisor creates a task with assignedMechanicId on creation
+    Given an authenticated user with role "SERVICE_ADVISOR" and an open work order "wo-uuid-01"
+    When the client sends a "POST" request to "/api/v1/work-orders/wo-uuid-01/tasks" with JSON payload:
+      """
+      {
+        "serviceId": "svc-uuid-01",
+        "description": "Front brake pad replacement",
+        "assignedMechanicId": "mech-uuid-01"
+      }
+      """
+    Then the response status code should be 201
+    And the JSON response field "assignedMechanicId" should equal "mech-uuid-01"
