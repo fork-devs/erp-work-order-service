@@ -37,6 +37,18 @@ public enum WorkOrderStatus {
     REJECTED,
     CANCELLED;
 
+    public static WorkOrderStatus fromString(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        String normalized = value.trim().toUpperCase();
+        return switch (normalized) {
+            case "PENDING" -> RECEIVED;
+            case "CANCELED" -> CANCELLED;
+            default -> WorkOrderStatus.valueOf(normalized);
+        };
+    }
+
     private static final java.util.Map<WorkOrderStatus, java.util.Set<WorkOrderStatus>> TRANSITIONS = java.util.Map.of(
             RECEIVED, java.util.Set.of(IN_DIAGNOSIS, CANCELLED),
             IN_DIAGNOSIS, java.util.Set.of(QUOTED, IN_PROGRESS, CANCELLED),

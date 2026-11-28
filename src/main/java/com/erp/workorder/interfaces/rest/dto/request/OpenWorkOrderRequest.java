@@ -3,6 +3,7 @@ package com.erp.workorder.interfaces.rest.dto.request;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -15,6 +16,12 @@ public record OpenWorkOrderRequest(
         @NotNull(message = "{validation.work-order.open.vehicle-id.not-null}") UUID vehicleId,
         @NotNull(message = "{validation.work-order.open.branch-id.not-null}") UUID branchId,
         UUID mechanicId,
-        @NotBlank(message = "{validation.work-order.open.diagnosis.not-blank}") String diagnosis
+        @NotBlank(message = "{validation.work-order.open.diagnosis.not-blank}") String diagnosis,
+        UUID appointmentId,
+        Integer mileageIn,
+        List<String> entryInspectionImages
 ) {
+    public OpenWorkOrderRequest(UUID customerId, UUID vehicleId, UUID branchId, UUID mechanicId, String diagnosis) {
+        this(customerId, vehicleId, branchId, mechanicId, diagnosis, null, null, null);
+    }
 }
