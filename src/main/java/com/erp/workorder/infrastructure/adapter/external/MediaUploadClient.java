@@ -10,6 +10,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -75,6 +76,37 @@ public class MediaUploadClient {
                 Thread.currentThread().interrupt();
             }
             throw new IllegalStateException("Failed to upload image to media service", e);
+        }
+    }
+
+    /**
+     * Deletes a media object from Cloudflare R2 via erp-integration-hub.
+     */
+    public void deleteByUrl(String url) {
+        if (url == null || url.isBlank()) {
+            throw new IllegalArgumentException("Evidence image URL must not be blank");
+        }
+        try {
+            String encodedUrl = URLEncoder.encode(url.trim(), StandardCharsets.UTF_8);
+            HttpRequest.Builder builder = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/api/v1/media?url=" + encodedUrl))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Accept", "application/json")
+                    .header("X-Service-Name", "erp-work-order-service")
+                    .header("X-Tenant-ID", PLATFORM_TENANT)
+                    .DELETE();
+            if (!internalServiceKey.isBlank()) {
+                builder.header("X-Internal-Service-Key", internalServiceKey);
+            }
+            HttpResponse<String> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("Media deletion failed with HTTP " + response.statusCode() + ": " + response.body());
+            }
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new IllegalStateException("Failed to delete image from media service", e);
         }
     }
 
