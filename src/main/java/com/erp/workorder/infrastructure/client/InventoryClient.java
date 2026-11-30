@@ -52,7 +52,7 @@ public class InventoryClient implements InventoryPort {
     public static final String CIRCUIT_NAME = "inventory";
 
     private static final Logger log = LoggerFactory.getLogger(InventoryClient.class);
-    private static final Duration DEADLINE = Duration.ofMillis(500);
+    private static final Duration DEADLINE = Duration.ofSeconds(5);
     private static final long RETRY_BACKOFF_MILLIS = 100;
 
     public static final String RESERVE_PATH = "/api/v1/inventory/stock/reserve";
