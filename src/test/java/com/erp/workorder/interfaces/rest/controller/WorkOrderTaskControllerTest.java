@@ -87,6 +87,8 @@ class WorkOrderTaskControllerTest extends AbstractWorkOrderIntegrationTest {
                     Instant.now(),
                     UUID.randomUUID()
             );
+            order.transitionTo(com.erp.workorder.domain.model.WorkOrderStatus.IN_DIAGNOSIS, UUID.randomUUID(), Instant.now());
+            order.transitionTo(com.erp.workorder.domain.model.WorkOrderStatus.IN_PROGRESS, UUID.randomUUID(), Instant.now());
             unitOfWork.runInTransaction(() -> orderRepo.save(order));
 
             // Seed workshop service
@@ -202,5 +204,45 @@ class WorkOrderTaskControllerTest extends AbstractWorkOrderIntegrationTest {
         mockMvc.perform(delete("/api/v1/work-orders/" + orderId + "/tasks/" + taskId)
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void rejectsStartingTaskBeforeWorkOrderIsInProgress() throws Exception {
+        UUID pendingOrderId = UUID.randomUUID();
+        com.erp.workorder.domain.model.WorkOrder pendingOrder = com.erp.workorder.domain.model.WorkOrder.opened(
+                pendingOrderId,
+                new TenantId(tenant),
+                WorkOrderNumber.of(2),
+                new CustomerRef(UUID.randomUUID()),
+                new VehicleRef(UUID.randomUUID()),
+                new BranchId(branch),
+                "Pending customer approval",
+                Instant.now(),
+                UUID.randomUUID()
+        );
+        com.erp.workorder.infrastructure.persistence.rls.TenantContextHolder.setTenantId(tenant);
+        try {
+            unitOfWork.runInTransaction(() -> orderRepo.save(pendingOrder));
+        } finally {
+            com.erp.workorder.infrastructure.persistence.rls.TenantContextHolder.clear();
+        }
+
+        String createTaskJson = """
+                {
+                    "serviceId": "%s",
+                    "description": "Inspect suspension"
+                }
+                """.formatted(serviceId);
+        MvcResult createResult = mockMvc.perform(post("/api/v1/work-orders/" + pendingOrderId + "/tasks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createTaskJson))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String pendingTaskId = com.jayway.jsonpath.JsonPath.read(createResult.getResponse().getContentAsString(), "$.id");
+
+        mockMvc.perform(post("/api/v1/work-order-tasks/" + pendingTaskId + "/start")
+                        .header("Authorization", "Bearer " + technicianToken))
+                .andExpect(status().is4xxClientError());
     }
 }
