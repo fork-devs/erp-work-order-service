@@ -119,6 +119,9 @@ public class WorkOrderTaskController {
                                                    @PathVariable("taskId") UUID taskId,
                                                    @Valid @RequestBody UpdateTaskRequest request) {
         UUID tenantId = RequestPrincipal.tenant();
+        List<String> previousImages = request.evidenceImages() != null
+                ? findTaskEvidenceImages(tenantId, workOrderId, taskId)
+                : List.of();
         WorkOrderTask task = manageTaskUseCase.updateTask(
                 tenantId,
                 workOrderId,
@@ -128,6 +131,12 @@ public class WorkOrderTaskController {
                 request.description(),
                 request.evidenceImages()
         );
+        if (request.evidenceImages() != null && !previousImages.isEmpty()) {
+            List<String> removed = previousImages.stream()
+                    .filter(img -> !request.evidenceImages().contains(img))
+                    .toList();
+            deleteRemovedMediaBestEffort(removed);
+        }
         return ResponseEntity.ok(toResponse(task));
     }
 
@@ -162,14 +171,77 @@ public class WorkOrderTaskController {
         return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(updated));
     }
 
+    @DeleteMapping("/api/v1/work-orders/{id}/tasks/{taskId}/evidence")
+    @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
+    @Operation(summary = "Delete a technician task evidence image from Cloudflare R2 and unlink it from the task")
+    public ResponseEntity<TaskResponse> deleteTaskEvidence(
+            @PathVariable("id") UUID workOrderId,
+            @PathVariable("taskId") UUID taskId,
+            @RequestParam("url") String url) {
+        if (mediaUploadClient == null) {
+            throw new IllegalStateException("Media upload dependencies are not configured");
+        }
+        if (url == null || url.isBlank()) {
+            throw new IllegalArgumentException("Evidence image URL is required");
+        }
+        UUID tenantId = RequestPrincipal.tenant();
+        WorkOrderTask existing = manageTaskUseCase.listTasks(tenantId, workOrderId, null, false).stream()
+                .filter(t -> taskId.equals(t.id().value()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Task not found: " + taskId));
+        String targetUrl = url.trim();
+        if (!existing.evidenceImages().contains(targetUrl)) {
+            throw new IllegalArgumentException("Evidence image not found on task: " + targetUrl);
+        }
+        mediaUploadClient.deleteByUrl(targetUrl);
+        List<String> updatedImages = existing.evidenceImages().stream()
+                .filter(img -> !img.equals(targetUrl))
+                .toList();
+        WorkOrderTask updated = manageTaskUseCase.updateTask(
+                tenantId,
+                workOrderId,
+                taskId,
+                existing.serviceId(),
+                existing.assignedMechanicId(),
+                existing.description(),
+                updatedImages
+        );
+        return ResponseEntity.ok(toResponse(updated));
+    }
+
     @DeleteMapping("/api/v1/work-orders/{id}/tasks/{taskId}")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR')")
     @Operation(summary = "Delete task and release any product reservations")
     public ResponseEntity<Void> deleteTask(@PathVariable("id") UUID workOrderId,
                                            @PathVariable("taskId") UUID taskId) {
         UUID tenantId = RequestPrincipal.tenant();
+        List<String> existingImages = findTaskEvidenceImages(tenantId, workOrderId, taskId);
         manageTaskUseCase.deleteTask(tenantId, workOrderId, taskId);
+        deleteRemovedMediaBestEffort(existingImages);
         return ResponseEntity.noContent().build();
+    }
+
+    private List<String> findTaskEvidenceImages(UUID tenantId, UUID workOrderId, UUID taskId) {
+        return manageTaskUseCase.listTasks(tenantId, workOrderId, null, false).stream()
+                .filter(t -> taskId.equals(t.id().value()))
+                .findFirst()
+                .map(WorkOrderTask::evidenceImages)
+                .orElse(List.of());
+    }
+
+    private void deleteRemovedMediaBestEffort(List<String> urls) {
+        if (mediaUploadClient == null || urls == null || urls.isEmpty()) {
+            return;
+        }
+        for (String url : urls) {
+            if (url != null && !url.isBlank()) {
+                try {
+                    mediaUploadClient.deleteByUrl(url);
+                } catch (RuntimeException ignored) {
+                    // Best-effort R2 cleanup; DB update/deletion already succeeded.
+                }
+            }
+        }
     }
 
     @PostMapping("/api/v1/work-order-tasks/{taskId}/assign-mechanic")
