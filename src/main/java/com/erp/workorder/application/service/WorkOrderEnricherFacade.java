@@ -6,9 +6,11 @@ import com.erp.workorder.infrastructure.persistence.repository.SpringDataWorkOrd
 import com.erp.workorder.interfaces.rest.controller.WorkOrderTaskController;
 import com.erp.workorder.interfaces.rest.dto.response.TaskResponse;
 import com.erp.workorder.interfaces.rest.dto.response.WorkOrderDetailResponse;
+import com.erp.workorder.interfaces.rest.dto.response.WorkOrderSummaryResponse;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -30,10 +32,32 @@ public class WorkOrderEnricherFacade {
         this.taskUseCase = taskUseCase;
     }
 
+    public WorkOrderSummaryResponse enrichSummary(WorkOrder order) {
+        Optional<WorkOrderJpaEntity> entityOpt = jpaRepository.findById(order.id());
+        String title = entityOpt.map(WorkOrderJpaEntity::getTitle).orElse(null);
+        String customerConcern = entityOpt.map(WorkOrderJpaEntity::getCustomerConcern).orElse(null);
+        Instant promisedAt = entityOpt.map(WorkOrderJpaEntity::getPromisedAt).orElse(null);
+        return new WorkOrderSummaryResponse(
+                order.id(),
+                order.number().value(),
+                order.status().name(),
+                title,
+                customerConcern,
+                promisedAt,
+                order.customer().id(),
+                order.vehicle().id(),
+                order.branch().id()
+        );
+    }
+
     public WorkOrderDetailResponse enrich(WorkOrder order) {
         Optional<WorkOrderJpaEntity> entityOpt = jpaRepository.findById(order.id());
         UUID appointmentId = entityOpt.map(WorkOrderJpaEntity::getAppointmentId).orElse(null);
         Integer mileageIn = entityOpt.map(WorkOrderJpaEntity::getMileageIn).orElse(null);
+        Integer mileageOut = entityOpt.map(WorkOrderJpaEntity::getMileageOut).orElse(null);
+        String title = entityOpt.map(WorkOrderJpaEntity::getTitle).orElse(null);
+        String customerConcern = entityOpt.map(WorkOrderJpaEntity::getCustomerConcern).orElse(null);
+        Instant promisedAt = entityOpt.map(WorkOrderJpaEntity::getPromisedAt).orElse(null);
         List<String> entryImages = entityOpt.map(WorkOrderJpaEntity::getEntryInspectionImages)
                 .filter(s -> s != null && !s.isBlank())
                 .map(s -> Arrays.stream(s.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList())
@@ -54,12 +78,15 @@ public class WorkOrderEnricherFacade {
                 order.id(),
                 order.number().value(),
                 order.status().name(),
+                title,
+                customerConcern,
                 order.diagnosis(),
                 order.customer().id(),
                 order.vehicle().id(),
                 order.branch().id(),
                 order.mechanic().map(com.erp.workorder.domain.model.MechanicRef::id).orElse(null),
                 order.openedAt(),
+                promisedAt,
                 order.closedAt().orElse(null),
                 order.items().stream()
                         .map(item -> new WorkOrderDetailResponse.ItemResponse(
@@ -74,6 +101,7 @@ public class WorkOrderEnricherFacade {
                         .toList(),
                 appointmentId,
                 mileageIn,
+                mileageOut,
                 entryImages,
                 itemsTotal.add(tasksTotal),
                 tasks

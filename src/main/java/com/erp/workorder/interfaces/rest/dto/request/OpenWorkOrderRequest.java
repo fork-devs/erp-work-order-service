@@ -2,7 +2,10 @@ package com.erp.workorder.interfaces.rest.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,10 +21,18 @@ public record OpenWorkOrderRequest(
         UUID mechanicId,
         @NotBlank(message = "{validation.work-order.open.diagnosis.not-blank}") String diagnosis,
         UUID appointmentId,
-        Integer mileageIn,
-        List<String> entryInspectionImages
+        @PositiveOrZero Integer mileageIn,
+        List<String> entryInspectionImages,
+        @Size(max = 200) String title,
+        String customerConcern,
+        Instant promisedAt
 ) {
     public OpenWorkOrderRequest(UUID customerId, UUID vehicleId, UUID branchId, UUID mechanicId, String diagnosis) {
-        this(customerId, vehicleId, branchId, mechanicId, diagnosis, null, null, null);
+        this(customerId, vehicleId, branchId, mechanicId, diagnosis, null, null, null, null, null, null);
+    }
+
+    public OpenWorkOrderRequest(UUID customerId, UUID vehicleId, UUID branchId, UUID mechanicId, String diagnosis,
+                                UUID appointmentId, Integer mileageIn, List<String> entryInspectionImages) {
+        this(customerId, vehicleId, branchId, mechanicId, diagnosis, appointmentId, mileageIn, entryInspectionImages, null, null, null);
     }
 }

@@ -131,12 +131,23 @@ public class WorkOrderController {
                 request.branchId(),
                 request.mechanicId(),
                 request.diagnosis()));
-        if (jpaRepository != null && (request.appointmentId() != null || request.mileageIn() != null || request.entryInspectionImages() != null)) {
+        if (jpaRepository != null && (request.appointmentId() != null || request.mileageIn() != null
+                || request.entryInspectionImages() != null || request.title() != null
+                || request.customerConcern() != null || request.promisedAt() != null)) {
             unitOfWork.runInTransaction(() -> jpaRepository.findById(result.orderId()).ifPresent(entity -> {
                 entity.setAppointmentId(request.appointmentId());
                 entity.setMileageIn(request.mileageIn());
                 if (request.entryInspectionImages() != null) {
                     entity.setEntryInspectionImages(String.join(",", request.entryInspectionImages()));
+                }
+                if (request.title() != null && !request.title().isBlank()) {
+                    entity.setTitle(request.title().trim());
+                }
+                if (request.customerConcern() != null && !request.customerConcern().isBlank()) {
+                    entity.setCustomerConcern(request.customerConcern().trim());
+                }
+                if (request.promisedAt() != null) {
+                    entity.setPromisedAt(request.promisedAt());
                 }
                 jpaRepository.save(entity);
             }));
@@ -158,7 +169,7 @@ public class WorkOrderController {
                 repository.listByTenant(tenant, filter).stream()
                         .filter(o -> branchId == null || branchId.equals(o.branch().id()))
                         .filter(o -> vehicleId == null || vehicleId.equals(o.vehicle().id()))
-                        .map(WorkOrderController::toSummary)
+                        .map(this::toEnrichedSummary)
                         .toList());
         return ResponseEntity.ok(orders);
     }
@@ -196,10 +207,10 @@ public class WorkOrderController {
 
     @PutMapping("/{orderId}")
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR')")
-    @Operation(summary = "Update initial diagnosis and mileage in")
+    @Operation(summary = "Update initial diagnosis, title, customer concern, mileage, and promised delivery")
     public ResponseEntity<WorkOrderDetailResponse> update(
             @PathVariable UUID orderId,
-            @RequestBody UpdateWorkOrderRequest request) {
+            @Valid @RequestBody UpdateWorkOrderRequest request) {
         UUID tenant = RequestPrincipal.tenant();
         WorkOrder updated = unitOfWork.callInTransaction(() -> {
             WorkOrder order = repository.findById(tenant, orderId)
@@ -209,13 +220,27 @@ public class WorkOrderController {
                 order.updateDetails(resolvedDiagnosis);
                 repository.updateStatus(order);
             }
-            if (jpaRepository != null && (request.mileageIn() != null || request.entryInspectionImages() != null)) {
+            if (jpaRepository != null && (request.mileageIn() != null || request.mileageOut() != null
+                    || request.entryInspectionImages() != null || request.title() != null
+                    || request.customerConcern() != null || request.promisedAt() != null)) {
                 jpaRepository.findById(orderId).ifPresent(entity -> {
                     if (request.mileageIn() != null) {
                         entity.setMileageIn(request.mileageIn());
                     }
+                    if (request.mileageOut() != null) {
+                        entity.setMileageOut(request.mileageOut());
+                    }
                     if (request.entryInspectionImages() != null) {
                         entity.setEntryInspectionImages(String.join(",", request.entryInspectionImages()));
+                    }
+                    if (request.title() != null && !request.title().isBlank()) {
+                        entity.setTitle(request.title().trim());
+                    }
+                    if (request.customerConcern() != null && !request.customerConcern().isBlank()) {
+                        entity.setCustomerConcern(request.customerConcern().trim());
+                    }
+                    if (request.promisedAt() != null) {
+                        entity.setPromisedAt(request.promisedAt());
                     }
                     jpaRepository.save(entity);
                 });
@@ -223,6 +248,10 @@ public class WorkOrderController {
             return order;
         });
         return ResponseEntity.ok(toEnrichedDetail(updated));
+    }
+
+    private WorkOrderSummaryResponse toEnrichedSummary(WorkOrder order) {
+        return enricherFacade != null ? enricherFacade.enrichSummary(order) : toSummary(order);
     }
 
     private WorkOrderDetailResponse toEnrichedDetail(WorkOrder order) {
