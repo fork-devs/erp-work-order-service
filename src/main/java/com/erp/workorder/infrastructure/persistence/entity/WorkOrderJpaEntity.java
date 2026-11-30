@@ -62,6 +62,18 @@ public class WorkOrderJpaEntity {
     @Column(name = "entry_inspection_images")
     private String entryInspectionImages;
 
+    @Column(length = 200)
+    private String title;
+
+    @Column(name = "customer_concern")
+    private String customerConcern;
+
+    @Column(name = "mileage_out")
+    private Integer mileageOut;
+
+    @Column(name = "promised_at")
+    private Instant promisedAt;
+
     @OneToMany(mappedBy = "order", cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private List<WorkOrderItemJpaEntity> items = new ArrayList<>();
 
@@ -186,5 +198,37 @@ public class WorkOrderJpaEntity {
 
     public void setEntryInspectionImages(String entryInspectionImages) {
         this.entryInspectionImages = entryInspectionImages;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public String getCustomerConcern() {
+        return customerConcern;
+    }
+
+    public void setCustomerConcern(String customerConcern) {
+        this.customerConcern = customerConcern;
+    }
+
+    public Integer getMileageOut() {
+        return mileageOut;
+    }
+
+    public void setMileageOut(Integer mileageOut) {
+        this.mileageOut = mileageOut;
+    }
+
+    public Instant getPromisedAt() {
+        return promisedAt;
+    }
+
+    public void setPromisedAt(Instant promisedAt) {
+        this.promisedAt = promisedAt;
     }
 }

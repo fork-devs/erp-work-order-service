@@ -248,6 +248,33 @@ class WorkOrderControllerTest extends AbstractWorkOrderIntegrationTest {
     }
 
     @Test
+    void anAsesorUpdatesTitleConcernMileageAndPromisedAtThroughPut() throws Exception {
+        UUID orderId = openedOrder();
+        String updatePayload = """
+                {
+                  "title": "Front brake inspection and pad replacement",
+                  "customerConcern": "Customer reports squealing noise when braking at low speed",
+                  "diagnosticSummary": "Front brake pads worn to 2mm with scored rotors",
+                  "mileageIn": 45200,
+                  "mileageOut": 45215,
+                  "promisedAt": "2026-12-01T18:00:00Z"
+                }
+                """;
+
+        mockMvc.perform(put("/api/v1/work-orders/" + orderId)
+                        .header("Authorization", "Bearer " + asesorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatePayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Front brake inspection and pad replacement"))
+                .andExpect(jsonPath("$.customerConcern").value("Customer reports squealing noise when braking at low speed"))
+                .andExpect(jsonPath("$.diagnosis").value("Front brake pads worn to 2mm with scored rotors"))
+                .andExpect(jsonPath("$.mileageIn").value(45200))
+                .andExpect(jsonPath("$.mileageOut").value(45215))
+                .andExpect(jsonPath("$.promisedAt").value("2026-12-01T18:00:00Z"));
+    }
+
+    @Test
     void anAsesorCancelsAndDeletesOrderThroughDelete() throws Exception {
         UUID orderId = openedOrder();
 
