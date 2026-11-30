@@ -54,6 +54,7 @@ public class ExecuteWorkOrderTaskUseCase {
             TenantId tId = new TenantId(tenantId);
             WorkOrderTask task = taskRepository.findById(tId, TaskId.of(taskId))
                     .orElseThrow(() -> new TaskNotFoundException("Task not found: " + taskId));
+            requireOrderInProgress(tenantId, task.workOrderId());
             task.start();
             return taskRepository.save(task);
         });
@@ -64,10 +65,25 @@ public class ExecuteWorkOrderTaskUseCase {
             TenantId tId = new TenantId(tenantId);
             WorkOrderTask task = taskRepository.findById(tId, TaskId.of(taskId))
                     .orElseThrow(() -> new TaskNotFoundException("Task not found: " + taskId));
+            requireOrderInProgress(tenantId, task.workOrderId());
             task.complete();
             WorkOrderTask saved = taskRepository.save(task);
             markOrderReadyIfAllTasksCompleted(tenantId, task.workOrderId());
             return saved;
+        });
+    }
+
+    private void requireOrderInProgress(UUID tenantId, UUID workOrderId) {
+        if (workOrderRepository == null) {
+            return;
+        }
+        workOrderRepository.findById(tenantId, workOrderId).ifPresent(order -> {
+            if (order.status() != WorkOrderStatus.IN_PROGRESS
+                    && order.status() != WorkOrderStatus.IN_QUALITY_CONTROL) {
+                throw new IllegalStateException(
+                        "Cannot execute task while work order is in status " + order.status()
+                                + "; customer approval (IN_PROGRESS) is required first");
+            }
         });
     }
 
