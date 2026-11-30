@@ -201,8 +201,8 @@ public class WorkOrderTaskController {
                 tenantId,
                 workOrderId,
                 taskId,
-                existing.serviceId(),
-                existing.assignedMechanicId(),
+                existing.serviceId() != null ? existing.serviceId().value() : null,
+                existing.assignedMechanic().map(com.erp.workorder.domain.model.MechanicRef::id).orElse(null),
                 existing.description(),
                 updatedImages
         );
