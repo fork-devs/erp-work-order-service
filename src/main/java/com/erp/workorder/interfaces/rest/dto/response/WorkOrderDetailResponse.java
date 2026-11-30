@@ -13,17 +13,21 @@ public record WorkOrderDetailResponse(
         UUID orderId,
         String number,
         String status,
+        String title,
+        String customerConcern,
         String diagnosis,
         UUID customerId,
         UUID vehicleId,
         UUID branchId,
         UUID mechanicId,
         Instant openedAt,
+        Instant promisedAt,
         Instant closedAt,
         List<ItemResponse> items,
         List<HistoryEntryResponse> history,
         UUID appointmentId,
         Integer mileageIn,
+        Integer mileageOut,
         List<String> entryInspectionImages,
         BigDecimal totalAmount,
         List<TaskResponse> tasks
@@ -42,8 +46,8 @@ public record WorkOrderDetailResponse(
             List<ItemResponse> items,
             List<HistoryEntryResponse> history
     ) {
-        this(orderId, number, status, diagnosis, customerId, vehicleId, branchId, mechanicId,
-                openedAt, closedAt, items, history, null, null, List.of(), BigDecimal.ZERO, List.of());
+        this(orderId, number, status, null, null, diagnosis, customerId, vehicleId, branchId, mechanicId,
+                openedAt, null, closedAt, items, history, null, null, null, List.of(), BigDecimal.ZERO, List.of());
     }
 
     /** One part of the order as the workshop quotes it. */
