@@ -2,12 +2,18 @@ package com.erp.workorder.application.service;
 
 import com.erp.workorder.application.exception.TaskNotFoundException;
 import com.erp.workorder.domain.model.TaskId;
+import com.erp.workorder.domain.model.TaskStatus;
 import com.erp.workorder.domain.model.TenantId;
+import com.erp.workorder.domain.model.WorkOrderStatus;
 import com.erp.workorder.domain.model.WorkOrderTask;
 import com.erp.workorder.domain.port.UnitOfWork;
+import com.erp.workorder.domain.port.WorkOrderRepositoryPort;
 import com.erp.workorder.domain.port.WorkOrderTaskRepositoryPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -18,10 +24,19 @@ public class ExecuteWorkOrderTaskUseCase {
 
     private final WorkOrderTaskRepositoryPort taskRepository;
     private final UnitOfWork unitOfWork;
+    private final WorkOrderRepositoryPort workOrderRepository;
 
     public ExecuteWorkOrderTaskUseCase(WorkOrderTaskRepositoryPort taskRepository, UnitOfWork unitOfWork) {
+        this(taskRepository, unitOfWork, null);
+    }
+
+    @Autowired
+    public ExecuteWorkOrderTaskUseCase(WorkOrderTaskRepositoryPort taskRepository,
+                                       UnitOfWork unitOfWork,
+                                       @Autowired(required = false) WorkOrderRepositoryPort workOrderRepository) {
         this.taskRepository = taskRepository;
         this.unitOfWork = unitOfWork;
+        this.workOrderRepository = workOrderRepository;
     }
 
     public WorkOrderTask assignTechnician(UUID tenantId, UUID taskId, UUID technicianId) {
@@ -50,7 +65,27 @@ public class ExecuteWorkOrderTaskUseCase {
             WorkOrderTask task = taskRepository.findById(tId, TaskId.of(taskId))
                     .orElseThrow(() -> new TaskNotFoundException("Task not found: " + taskId));
             task.complete();
-            return taskRepository.save(task);
+            WorkOrderTask saved = taskRepository.save(task);
+            markOrderReadyIfAllTasksCompleted(tenantId, task.workOrderId());
+            return saved;
+        });
+    }
+
+    private void markOrderReadyIfAllTasksCompleted(UUID tenantId, UUID workOrderId) {
+        if (workOrderRepository == null) {
+            return;
+        }
+        List<WorkOrderTask> tasks = taskRepository.findByWorkOrderId(new TenantId(tenantId), workOrderId);
+        if (tasks.isEmpty() || !tasks.stream().allMatch(t -> t.status() == TaskStatus.COMPLETED)) {
+            return;
+        }
+        workOrderRepository.findById(tenantId, workOrderId).ifPresent(order -> {
+            if (order.status() == WorkOrderStatus.IN_PROGRESS) {
+                Instant now = Instant.now();
+                order.transitionTo(WorkOrderStatus.IN_QUALITY_CONTROL, null, now);
+                order.transitionTo(WorkOrderStatus.READY, null, now);
+                workOrderRepository.updateStatus(order);
+            }
         });
     }
 
