@@ -91,6 +91,37 @@ public class FleetClient implements FleetPort {
         }
     }
 
+    @Override
+    public Optional<UUID> findCustomerIdByUserId(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        String token = PrincipalTokenHolder.getToken();
+        try {
+            var requestSpec = restClient.get()
+                    .uri("/api/v1/internal/customers/by-user/{userId}", userId);
+            if (token != null && !token.isBlank()) {
+                requestSpec = requestSpec.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+            }
+            String tenantHeader = tenantHeaderValue();
+            if (tenantHeader != null) {
+                requestSpec = requestSpec.header("X-Tenant-ID", tenantHeader);
+            }
+            org.springframework.http.ResponseEntity<FleetCustomerSnapshot> response = requestSpec
+                    .retrieve()
+                    .toEntity(FleetCustomerSnapshot.class);
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                return Optional.ofNullable(response.getBody().customerId());
+            }
+            return Optional.empty();
+        } catch (Exception ex) {
+            log.warn("Failed to resolve fleet customerId for userId={}: {}", userId, ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private record FleetCustomerSnapshot(UUID customerId, UUID userId) {}
+
     private Optional<VehicleRegistration> withOneRetry(UUID vehicleId) {
         try {
             return send(vehicleId);
