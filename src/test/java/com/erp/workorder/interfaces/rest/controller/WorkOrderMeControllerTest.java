@@ -67,7 +67,7 @@ class WorkOrderMeControllerTest {
                 null, null, null, null, null, null, null, repo, uow
         );
 
-        ResponseEntity<List<WorkOrderDetailResponse>> res = controller.listMyWorkOrders();
+        ResponseEntity<List<WorkOrderDetailResponse>> res = controller.listMyWorkOrders(null);
         assertEquals(200, res.getStatusCode().value());
         assertEquals(1, res.getBody().size());
         assertEquals(ownOrder.id(), res.getBody().get(0).orderId());

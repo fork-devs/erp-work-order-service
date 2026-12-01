@@ -53,7 +53,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.time.Instant;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -162,17 +166,19 @@ public class WorkOrderController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('SUPERADMIN', 'WORKSHOP_ADMIN', 'ADMIN_TALLER', 'SERVICE_ADVISOR', 'ASESOR', 'TECHNICIAN', 'MECANICO')")
-    @Operation(summary = "List the workshop's orders, optionally by status, branchId, or vehicleId")
+    @Operation(summary = "List the workshop's orders, optionally by status, branchId, vehicleId, or updatedSince")
     public ResponseEntity<List<WorkOrderSummaryResponse>> list(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID branchId,
-            @RequestParam(required = false) UUID vehicleId) {
+            @RequestParam(required = false) UUID vehicleId,
+            @RequestParam(required = false) Instant updatedSince) {
         WorkOrderStatus filter = WorkOrderStatus.fromString(status);
         UUID tenant = RequestPrincipal.tenant();
         List<WorkOrderSummaryResponse> orders = unitOfWork.callInTransaction(() ->
                 repository.listByTenant(tenant, filter).stream()
                         .filter(o -> branchId == null || branchId.equals(o.branch().id()))
                         .filter(o -> vehicleId == null || vehicleId.equals(o.vehicle().id()))
+                        .filter(o -> updatedSince == null || !lastUpdatedAt(o).isBefore(updatedSince))
                         .map(this::toEnrichedSummary)
                         .toList());
         return ResponseEntity.ok(orders);
@@ -181,7 +187,8 @@ public class WorkOrderController {
     @GetMapping("/me")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "List authenticated customer's own work orders (read-only)")
-    public ResponseEntity<List<WorkOrderDetailResponse>> listMyWorkOrders() {
+    public ResponseEntity<List<WorkOrderDetailResponse>> listMyWorkOrders(
+            @RequestParam(required = false) Instant updatedSince) {
         UUID tenant = RequestPrincipal.tenant();
         UUID userId = RequestPrincipal.userId();
         UUID customerId = (userId != null && fleetPort != null)
@@ -191,6 +198,7 @@ public class WorkOrderController {
                 repository.listByTenant(tenant, null).stream()
                         .filter(o -> (userId != null && userId.equals(o.customer().id()))
                                 || (customerId != null && customerId.equals(o.customer().id())))
+                        .filter(o -> updatedSince == null || !lastUpdatedAt(o).isBefore(updatedSince))
                         .map(this::toEnrichedDetail)
                         .toList());
         return ResponseEntity.ok(orders);
@@ -216,7 +224,9 @@ public class WorkOrderController {
                 throw new AccessDeniedException("Customers can only view their own work orders");
             }
         }
-        return ResponseEntity.ok(toEnrichedDetail(wo));
+        return ResponseEntity.ok()
+                .eTag(computeETag(wo))
+                .body(toEnrichedDetail(wo));
     }
 
     @PutMapping("/{orderId}")
@@ -224,8 +234,19 @@ public class WorkOrderController {
     @Operation(summary = "Update initial diagnosis, title, customer concern, mileage, and promised delivery")
     public ResponseEntity<WorkOrderDetailResponse> update(
             @PathVariable UUID orderId,
+            @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @Valid @RequestBody UpdateWorkOrderRequest request) {
         UUID tenant = RequestPrincipal.tenant();
+        WorkOrder existing = unitOfWork.callInTransaction(() ->
+                repository.findById(tenant, orderId)
+                        .orElseThrow(() -> new IllegalArgumentException("Work order not found: " + orderId)));
+        if (ifMatch != null && !ifMatch.isBlank() && !"*".equals(ifMatch.trim())) {
+            String expected = computeETag(existing);
+            String normalized = ifMatch.trim();
+            if (!normalized.equals(expected) && !("\"" + normalized + "\"").equals(expected)) {
+                return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).build();
+            }
+        }
         WorkOrder updated = unitOfWork.callInTransaction(() -> {
             WorkOrder order = repository.findById(tenant, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Work order not found: " + orderId));
@@ -270,6 +291,25 @@ public class WorkOrderController {
 
     private WorkOrderDetailResponse toEnrichedDetail(WorkOrder order) {
         return enricherFacade != null ? enricherFacade.enrich(order) : toDetail(order);
+    }
+
+    private static Instant lastUpdatedAt(WorkOrder order) {
+        Instant latest = order.openedAt() != null ? order.openedAt() : Instant.EPOCH;
+        if (order.closedAt() != null && order.closedAt().isPresent() && order.closedAt().get().isAfter(latest)) {
+            latest = order.closedAt().get();
+        }
+        if (order.history() != null) {
+            for (var entry : order.history()) {
+                if (entry.changedAt() != null && entry.changedAt().isAfter(latest)) {
+                    latest = entry.changedAt();
+                }
+            }
+        }
+        return latest;
+    }
+
+    private static String computeETag(WorkOrder order) {
+        return "\"" + lastUpdatedAt(order).toEpochMilli() + "-" + order.status().name() + "\"";
     }
 
     private boolean isCustomerOnly() {
