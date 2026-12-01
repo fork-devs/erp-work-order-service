@@ -46,10 +46,16 @@ public class ManageWorkOrderTaskUseCase {
     }
 
     public List<WorkOrderTask> listTasks(UUID tenantId, UUID workOrderId, UUID requesterUserId, boolean customerOnly) {
+        return listTasks(tenantId, workOrderId, requesterUserId, null, customerOnly);
+    }
+
+    public List<WorkOrderTask> listTasks(UUID tenantId, UUID workOrderId, UUID requesterUserId, UUID resolvedCustomerId, boolean customerOnly) {
         return unitOfWork.callInTransaction(() -> {
             WorkOrder order = workOrderRepository.findById(tenantId, workOrderId)
                     .orElseThrow(() -> new WorkOrderNotFoundException("Work order not found: " + workOrderId));
-            if (customerOnly && (requesterUserId == null || !requesterUserId.equals(order.customer().id()))) {
+            boolean matchesUser = requesterUserId != null && requesterUserId.equals(order.customer().id());
+            boolean matchesCustomer = resolvedCustomerId != null && resolvedCustomerId.equals(order.customer().id());
+            if (customerOnly && !matchesUser && !matchesCustomer) {
                 throw new org.springframework.security.access.AccessDeniedException(
                         "Customer is not authorized to view tasks of another customer's work order");
             }
