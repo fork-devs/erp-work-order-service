@@ -15,6 +15,11 @@ public interface FleetPort {
     /** The vehicle of the tenant, with the customer fleet registered it against, or empty when unknown. */
     Optional<VehicleRegistration> findVehicle(UUID tenantId, UUID vehicleId);
 
+    /** Resolves the fleet customerId associated with an auth userId, or empty when not linked. */
+    default Optional<UUID> findCustomerIdByUserId(UUID userId) {
+        return Optional.empty();
+    }
+
     record VehicleRegistration(UUID vehicleId, UUID customerId) {
     }
 }

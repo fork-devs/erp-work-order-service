@@ -24,6 +24,7 @@ import com.erp.workorder.application.service.TransitionWorkOrderUseCase;
 import com.erp.workorder.application.service.WorkOrderEnricherFacade;
 import com.erp.workorder.domain.model.WorkOrder;
 import com.erp.workorder.domain.model.WorkOrderStatus;
+import com.erp.workorder.domain.port.FleetPort;
 import com.erp.workorder.domain.port.UnitOfWork;
 import com.erp.workorder.domain.port.WorkOrderRepositoryPort;
 import com.erp.workorder.infrastructure.persistence.repository.SpringDataWorkOrderRepository;
@@ -99,6 +100,9 @@ public class WorkOrderController {
 
     @Autowired(required = false)
     private WorkOrderEnricherFacade enricherFacade;
+
+    @Autowired(required = false)
+    private FleetPort fleetPort;
 
     public WorkOrderController(OpenWorkOrderUseCase openOrder,
                                AddItemsToWorkOrderUseCase addItems,
@@ -180,9 +184,13 @@ public class WorkOrderController {
     public ResponseEntity<List<WorkOrderDetailResponse>> listMyWorkOrders() {
         UUID tenant = RequestPrincipal.tenant();
         UUID userId = RequestPrincipal.userId();
+        UUID customerId = (userId != null && fleetPort != null)
+                ? fleetPort.findCustomerIdByUserId(userId).orElse(userId)
+                : userId;
         List<WorkOrderDetailResponse> orders = unitOfWork.callInTransaction(() ->
                 repository.listByTenant(tenant, null).stream()
-                        .filter(o -> userId != null && userId.equals(o.customer().id()))
+                        .filter(o -> (userId != null && userId.equals(o.customer().id()))
+                                || (customerId != null && customerId.equals(o.customer().id())))
                         .map(this::toEnrichedDetail)
                         .toList());
         return ResponseEntity.ok(orders);
@@ -199,8 +207,14 @@ public class WorkOrderController {
             return ResponseEntity.notFound().build();
         }
         WorkOrder wo = order.get();
-        if (isCustomerOnly() && !wo.customer().id().equals(RequestPrincipal.userId())) {
-            throw new AccessDeniedException("Customers can only view their own work orders");
+        if (isCustomerOnly()) {
+            UUID userId = RequestPrincipal.userId();
+            UUID customerId = (userId != null && fleetPort != null)
+                    ? fleetPort.findCustomerIdByUserId(userId).orElse(userId)
+                    : userId;
+            if (!wo.customer().id().equals(userId) && !wo.customer().id().equals(customerId)) {
+                throw new AccessDeniedException("Customers can only view their own work orders");
+            }
         }
         return ResponseEntity.ok(toEnrichedDetail(wo));
     }
