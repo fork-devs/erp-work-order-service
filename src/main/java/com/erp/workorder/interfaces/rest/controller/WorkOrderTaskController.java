@@ -6,6 +6,7 @@ import com.erp.workorder.application.service.TaskProductAllocationUseCase;
 import com.erp.workorder.domain.model.MechanicRef;
 import com.erp.workorder.domain.model.TaskProduct;
 import com.erp.workorder.domain.model.WorkOrderTask;
+import com.erp.workorder.domain.port.FleetPort;
 import com.erp.workorder.infrastructure.adapter.external.MediaUploadClient;
 import com.erp.workorder.infrastructure.persistence.entity.WorkOrderTaskJpaEntity;
 import com.erp.workorder.infrastructure.persistence.repository.SpringDataWorkOrderTaskRepository;
@@ -53,6 +54,9 @@ public class WorkOrderTaskController {
     private MediaUploadClient mediaUploadClient;
 
     @Autowired(required = false)
+    private FleetPort fleetPort;
+
+    @Autowired(required = false)
     private SpringDataWorkOrderTaskRepository taskRepository;
 
     public WorkOrderTaskController(ManageWorkOrderTaskUseCase manageTaskUseCase,
@@ -72,7 +76,10 @@ public class WorkOrderTaskController {
         UUID tenantId = RequestPrincipal.tenant();
         UUID userId = RequestPrincipal.userId();
         boolean customerOnly = isCustomerOnly(authentication);
-        List<TaskResponse> responses = manageTaskUseCase.listTasks(tenantId, workOrderId, userId, customerOnly)
+        UUID customerId = (customerOnly && userId != null && fleetPort != null)
+                ? fleetPort.findCustomerIdByUserId(userId).orElse(userId)
+                : userId;
+        List<TaskResponse> responses = manageTaskUseCase.listTasks(tenantId, workOrderId, userId, customerId, customerOnly)
                 .stream()
                 .map(WorkOrderTaskController::toResponse)
                 .toList();
