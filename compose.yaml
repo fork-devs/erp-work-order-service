@@ -1,15 +1,5 @@
-# =============================================================================
-# ERP WORK ORDER SERVICE - ENTORNO LOCAL
-# =============================================================================
-# La base se crea con el rol PROPIETARIO del esquema, que es el unico que
-# ejecuta las migraciones. El rol de EJECUCION de la aplicacion lo crea la
-# migracion V1, con los permisos que necesita y sin privilegios de propietario:
-# el propietario de una tabla elude su propia politica de Row-Level Security.
-#
-# Ningun secreto tiene valor por defecto: las contrasenas llegan por variable
-# de entorno. Si faltan, el compose falla al arrancar en lugar de publicar una
-# contrasena conocida.
-# =============================================================================
+# Local development Compose configuration for erp-work-order-service
+# Migrations run with the schema owner role; runtime queries use the RLS-restricted app role.
 
 services:
   work-order-postgres:
